@@ -18,14 +18,19 @@ final class Inputs {
 
     static final class Entry {
         final String id, label;
-        final boolean console;
+        final boolean console, connected;
 
-        Entry(String id, String label, boolean console) {
+        Entry(String id, String label, boolean console, boolean connected) {
             this.id = id;
             this.label = label;
             this.console = console;
+            this.connected = connected;
         }
     }
+
+    interface StateListener { void changed(String id, boolean connected); }
+
+    private static final int CONNECTED_TINT = 0xFFFFC93C;
 
     private static final String[][] LIVE_TV = {{"com.android.tv", "com.android.tv.MainActivity"},
             {"com.droidlogic.android.tv", "com.android.tv.TvActivity"},
@@ -54,9 +59,41 @@ final class Inputs {
             String low = name.toLowerCase(Locale.ROOT);
             boolean console = low.contains("console") || low.contains("jogo") || low.contains("game");
             String number = base.replaceAll("\\D+", "");
-            out.add(new Entry(in.getId(), console ? "Console " + number : name, console));
+            boolean on = tim.getInputState(in.getId()) == TvInputManager.INPUT_STATE_CONNECTED;
+            out.add(new Entry(in.getId(), console ? "Console " + number : name, console, on));
         }
         return out;
+    }
+
+    static TvInputManager.TvInputCallback watch(Context c, android.os.Handler h, final StateListener l) {
+        TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
+        if (tim == null) return null;
+        TvInputManager.TvInputCallback cb = new TvInputManager.TvInputCallback() {
+            @Override public void onInputStateChanged(String id, int state) {
+                l.changed(id, state == TvInputManager.INPUT_STATE_CONNECTED);
+            }
+        };
+        tim.registerCallback(cb, h);
+        return cb;
+    }
+
+    static void unwatch(Context c, TvInputManager.TvInputCallback cb) {
+        TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
+        if (tim != null && cb != null) tim.unregisterCallback(cb);
+    }
+
+    static void tint(android.view.View v, boolean connected) {
+        if (v instanceof android.widget.ImageView) {
+            android.graphics.drawable.Drawable d = ((android.widget.ImageView) v).getDrawable();
+            if (d != null) d.setColorFilter(connected
+                    ? new android.graphics.PorterDuffColorFilter(CONNECTED_TINT, android.graphics.PorterDuff.Mode.SRC_IN) : null);
+            v.invalidate();
+            return;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) tint(g.getChildAt(i), connected);
+        }
     }
 
     private static String withoutDeviceType(String label) {

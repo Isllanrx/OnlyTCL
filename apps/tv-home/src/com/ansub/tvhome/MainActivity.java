@@ -30,6 +30,7 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -71,7 +72,7 @@ public class MainActivity extends Activity {
     private static final String SETTINGS = "settings";
     private static final String ALL = "all";
     private static final String SEARCH = "search";
-    private static final int GLASS = 0x24FFFFFF, GLASS_FOCUS = 0x4DC8743E, FOCUS = 0xFFF2A35E;
+    static final int GLASS = 0xFF2D2C32, GLASS_FOCUS = 0xFF44291E, FOCUS = 0xFFF2A35E;
     private static final String[] EDIT_ITEMS = {"Move", "Replace", "Remove from home", "Uninstall"};
     private static final String[] EDIT_ITEMS_SYSTEM = {"Move", "Replace", "Remove from home", "App info"};
     private static final int PER_ROW = 8, MAX_INPUTS = 4;
@@ -87,37 +88,22 @@ public class MainActivity extends Activity {
     private static final String TCL_SHOW_WINDOW = "com.tcl.settings.SHOW_WINDOW";
 
     // Layout is designed at 1920x1080 and scaled to the TV's real UI size by px().
-    private static final int MARGIN = 92, GAP = 20, RADIUS = 16;
-    private static final int ROW1_TOP = 576, ROW_STEP = 150, SECTION_GAP = 52, INPUT_H = 104;
+    static final int MARGIN = 92, GAP = 20, RADIUS = 16, SECTION_GAP = 52;
+    private static final int ROW1_TOP = 576, ROW_STEP = 150, INPUT_H = 104, ROW_SPACE = 116;
     private static final int GRID_MIN_TOP = 380; // more rows push the grid up, but not into the clock
     private static final int ICON_TOP = 70, ICON_BUTTON = 72, ICON_SIZE = 40, ICON_GAP = 12; // level with the date
 
     // The Settings tile opens a small menu: the home screen's own settings, then the TV's.
     private static final String[] SETTINGS_ITEMS = {"Add app", "Wallpaper", "TV settings"};
-    // Wallpapers, saved by name: a gradient top to bottom, then a glow from the top left and one from
-    // the bottom right. Photos first (Backdrop), then the drawn mountains, then the colour gradients.
-    private static final String[] WALLPAPER_NAMES = {"Everest", "Golden lake", "Mountains", "Dusk", "Midnight", "Plum", "Forest",
-            "Graphite", "Ocean", "Ember", "Sunset", "Lagoon", "Aurora", "Coral", "Iris", "Meadow", "Gold"};
-    private static final int[][] WALLPAPERS = {
-        Backdrop.DOTS[0], Backdrop.DOTS[1], MountainDrawable.PALETTE,
-        {0xFF15100F, 0xFF0A0809, 0xFF050405, 0x36FF8048, 0x2EAA3C8C},
-        {0xFF0E1220, 0xFF080A13, 0xFF040509, 0x384A6CFF, 0x2E5A3CC8},
-        {0xFF170E19, 0xFF0C070D, 0xFF050306, 0x38C050B4, 0x2E6440D2},
-        {0xFF0C150F, 0xFF070C09, 0xFF030604, 0x3050B478, 0x28289682},
-        {0xFF151617, 0xFF0B0C0D, 0xFF050506, 0x1CFFFFFF, 0x16A0B4C8},
-        {0xFF0A1517, 0xFF060C0E, 0xFF030607, 0x3426B4C8, 0x2E2A64C0},
-        {0xFF190D08, 0xFF0D0605, 0xFF060303, 0x40FF5A24, 0x32C8283C},
-        {0xFF8C3A5E, 0xFF5E2348, 0xFF22101E, 0xA0FF8A4C, 0x80E0457A},
-        {0xFF14588E, 0xFF15366E, 0xFF0A1632, 0x9030C8E0, 0x807A4CE0},
-        {0xFF0F4048, 0xFF0F2E3A, 0xFF08141C, 0x9038E0A0, 0x90A050F0},
-        {0xFFC0604E, 0xFF8A3456, 0xFF2E1230, 0x90FFB070, 0x70E04090},
-        {0xFF5A3CAE, 0xFF3A2A84, 0xFF16123A, 0x90C080FF, 0x804A7CFF},
-        {0xFF2E6E4C, 0xFF1C4A40, 0xFF0A201E, 0x90A8E070, 0x6030A8A8},
-        {0xFFB07624, 0xFF86401E, 0xFF2A1410, 0x90FFD060, 0x70FF5040},
-    };
     private float scale = 1f;
 
-    private static Typeface regular, semibold;
+    static Typeface regular, semibold;
+    private LiveBackdrop live;
+    private Wallpapers wallpapers;
+    private News news;
+    private android.media.tv.TvInputManager.TvInputCallback inputWatch;
+    private final InputLights lights = new InputLights();
+    private ConsoleProbe consoles;
 
     private FrameLayout root; // the page, inside a vertical scroller
     private int tileW, tileH, gridTop; // app grid geometry, set by buildTiles
@@ -149,7 +135,12 @@ public class MainActivity extends Activity {
     private ImageView netIcon;
     private int netState = -1;
     private final ConnectivityManager.NetworkCallback networkChanged = new ConnectivityManager.NetworkCallback() {
-        @Override public void onAvailable(Network n) { runOnUiThread(MainActivity.this::refreshNetwork); }
+        @Override public void onAvailable(Network n) {
+            runOnUiThread(() -> {
+                refreshNetwork();
+                news.online();
+            });
+        }
         @Override public void onLost(Network n) { runOnUiThread(MainActivity.this::refreshNetwork); }
         // Also fires when the Wi-Fi signal gets stronger or weaker.
         @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {
@@ -163,7 +154,6 @@ public class MainActivity extends Activity {
         saveConfig(getIntent());
         loadFonts();
         scale = getResources().getDisplayMetrics().widthPixels / 1920f;
-        showWallpaper(wallpaper());
 
         ScrollView scroller = new ScrollView(this);
         scroller.setFillViewport(true);
@@ -202,7 +192,18 @@ public class MainActivity extends Activity {
         moveHint.setVisibility(View.GONE);
         root.addView(moveHint, at(px(MARGIN + 360), px(ROW1_TOP - SECTION_GAP), -2, -2));
 
-        setContentView(scroller);
+        getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+        FrameLayout content = new FrameLayout(this);
+        SurfaceView video = new SurfaceView(this);
+        content.addView(video, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(scroller, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(content);
+        live = new LiveBackdrop(this, video, scroller);
+        wallpapers = new Wallpapers(this, live);
+        wallpapers.show(wallpapers.saved());
+        news = new News(this);
+        inputWatch = Inputs.watch(this, new android.os.Handler(getMainLooper()), lights::input);
+        consoles = new ConsoleProbe(lights::xbox);
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -222,6 +223,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         unregisterReceiver(packagesChanged);
+        Inputs.unwatch(this, inputWatch);
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm != null) try { cm.unregisterNetworkCallback(networkChanged); } catch (Exception ignored) {}
         super.onDestroy();
@@ -294,6 +296,17 @@ public class MainActivity extends Activity {
         refreshNetwork();
         View f = getCurrentFocus();
         if (f == null && !tiles.isEmpty()) tiles.get(0).requestFocus();
+        live.resume();
+        news.resume();
+        consoles.resume();
+    }
+
+    @Override
+    protected void onPause() {
+        live.pause();
+        news.pause();
+        consoles.pause();
+        super.onPause();
     }
 
     // Back from a menu or a window on top (like the uninstall prompt): catch up on apps that changed.
@@ -321,64 +334,6 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() { /* home screen: nothing to go back to */ }
-
-    // Static gradient, drawn once by the window: no extra view, no animation.
-    private Drawable background(int[] c) {
-        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {c[0], c[1], c[2]});
-        GradientDrawable top = radial(c[3], 0.08f, -0.12f, px(1250));
-        GradientDrawable bottom = radial(c[4], 1.0f, 1.1f, px(1000));
-        for (GradientDrawable g : new GradientDrawable[] {base, top, bottom}) g.setDither(true);
-        return new LayerDrawable(new Drawable[] {base, top, bottom});
-    }
-
-    // The saved wallpaper, as an index into WALLPAPERS (Dusk if none is saved).
-    private int wallpaper() {
-        String saved = getSharedPreferences(PREFS, 0).getString("background", null);
-        return Math.max(0, Arrays.asList(WALLPAPER_NAMES).indexOf(saved));
-    }
-
-    private void showWallpaper(int i) {
-        int photos = Backdrop.PHOTOS.length;
-        if (i < photos) Backdrop.show(this, i);
-        else { Backdrop.cancel(); getWindow().setBackgroundDrawable(i == photos ? new MountainDrawable() : background(WALLPAPERS[i])); }
-    }
-
-    // The wallpapers, each with a small dot of its colours. Moving through the list shows each one
-    // behind the panel; OK keeps it, Back goes back to the one before.
-    private void showWallpapers() {
-        final int size = px(40);
-        panel(Strings.t("Wallpaper"), Arrays.asList(WALLPAPER_NAMES), pos -> {
-            int[] c = WALLPAPERS[pos];
-            GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[] {glow(c[3], c[0]), c[1], glow(c[4], c[0])});
-            dot.setShape(GradientDrawable.OVAL);
-            dot.setStroke(Math.max(1, px(2)), 0x26FFFFFF);
-            dot.setSize(size, size);
-            return dot;
-        }, size, wallpaper(), this::showWallpaper, which -> {
-            getSharedPreferences(PREFS, 0).edit().putString("background", WALLPAPER_NAMES[which]).apply();
-            showWallpaper(which);
-        });
-    }
-
-    // A glow colour made solid over the base, three times as strong, so a small dot shows it.
-    private static int glow(int glow, int base) {
-        float a = Math.min(1f, 3 * (glow >>> 24) / 255f);
-        int r = Math.round(Color.red(base) + (Color.red(glow) - Color.red(base)) * a);
-        int g = Math.round(Color.green(base) + (Color.green(glow) - Color.green(base)) * a);
-        int b = Math.round(Color.blue(base) + (Color.blue(glow) - Color.blue(base)) * a);
-        return Color.rgb(r, g, b);
-    }
-
-    private static GradientDrawable radial(int color, float cx, float cy, float r) {
-        GradientDrawable g = new GradientDrawable();
-        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        g.setColors(new int[] {color, color & 0x00FFFFFF});
-        g.setGradientCenter(cx, cy);
-        g.setGradientRadius(r);
-        return g;
-    }
 
     private void buildTiles() {
         String want = focusedKey;
@@ -434,6 +389,7 @@ public class MainActivity extends Activity {
         int inputsTop = gridTop + rows * px(ROW_STEP) + px(SECTION_GAP + 26);
         section(Strings.t("Inputs and games"), inputsTop - px(SECTION_GAP));
         List<Inputs.Entry> inputs = Inputs.hdmi(this, MAX_INPUTS);
+        lights.reset();
         boolean store = launchIntent(pm, PLAY_STORE) != null;
         int count = inputs.size() + (store ? 1 : 0);
         int iw = count == 0 ? 0 : (full - g * (count - 1)) / count, ih = px(INPUT_H), col = 0;
@@ -443,10 +399,13 @@ public class MainActivity extends Activity {
             addTile(root, PLAY_STORE, "Play Store", null, null, logo, m, inputsTop, iw, ih);
             col++;
         }
-        for (Inputs.Entry in : inputs)
+        for (Inputs.Entry in : inputs) {
             addTile(root, in.id, in.label, null, in.console ? LineIcon.GAMEPAD : LineIcon.HDMI, null,
                     m + col++ * (iw + g), inputsTop, iw, ih);
+            lights.add(in, tiles.get(tiles.size() - 1));
+        }
         root.setMinimumHeight(inputsTop + ih + px(MARGIN));
+        news.place(root, inputsTop + ih + px(ROW_SPACE), m, full);
 
         buildTopBar();
 
@@ -605,7 +564,7 @@ public class MainActivity extends Activity {
         } else if (SETTINGS.equals(key)) {
             dropdown(tile(SETTINGS), SETTINGS_ITEMS, which -> {
                 if (which == 0) showAddMenu(-1);
-                else if (which == 1) showWallpapers();
+                else if (which == 1) wallpapers.choose();
                 else try { startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                 catch (Exception ignored) {}
             });
@@ -743,7 +702,7 @@ public class MainActivity extends Activity {
     // glass focus as the tiles. Back closes it. icon (or null) puts an icon of that size by each name.
     // With preview, the list starts on selected and moving through it calls preview; Back calls it
     // with selected again, to put things back.
-    private void panel(String title, final List<String> labels, final Icon icon, final int size,
+    void panel(String title, final List<String> labels, final Icon icon, final int size,
                        final int selected, final Pick preview, final Pick pick) {
         final Dialog d = new Dialog(this, android.R.style.Theme_Material_Dialog_NoActionBar);
         LinearLayout box = new LinearLayout(this);
@@ -1063,7 +1022,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private int px(int v) {
+    int px(int v) {
         return Math.round(v * scale);
     }
 
@@ -1077,7 +1036,7 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    private TextView text(int px, int color, Typeface tf) {
+    TextView text(int px, int color, Typeface tf) {
         TextView t = new TextView(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px);
         t.setTextColor(color);
@@ -1085,7 +1044,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private static FrameLayout.LayoutParams at(int x, int y, int w, int h) {
+    static FrameLayout.LayoutParams at(int x, int y, int w, int h) {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
         lp.leftMargin = x;
         lp.topMargin = y;

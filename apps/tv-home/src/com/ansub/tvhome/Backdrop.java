@@ -53,7 +53,7 @@ final class Backdrop {
         }
     }
 
-    private static Drawable shade() {
+    static Drawable shade() {
         ShapeDrawable d = new ShapeDrawable(new RectShape());
         d.setShaderFactory(new ShapeDrawable.ShaderFactory() {
             @Override

@@ -1,0 +1,3 @@
+# Headlines that mention any of these terms (in the title or the summary) are hidden from the home screen.
+# One term per line. An all-uppercase acronym matches only in uppercase; anything else ignores case and
+# accents and matches whole words only. Empty by default.

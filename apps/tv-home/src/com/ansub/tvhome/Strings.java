@@ -12,7 +12,7 @@ final class Strings {
         "Settings", "Add app", "Network", "Offline", "Sound", "Picture",
         "Move", "Replace", "Remove from home", "Uninstall", "App info",
         "Use the arrows to move it, then press OK", "Every app is already here", "Add an app", "Replace %s", "Wallpaper", "TV settings",
-        "Favorite apps", "Inputs and games", "All apps", "Search",
+        "Favorite apps", "Inputs and games", "All apps", "Search", "News", "Yesterday",
     };
 
     // Keyed by language ("de"), or language-country ("zh-TW") where a country writes it differently.
@@ -80,7 +80,7 @@ final class Strings {
             "Configurações", "Adicionar app", "Rede", "Sem conexão", "Som", "Imagem",
             "Mover", "Substituir", "Remover do início", "Desinstalar", "Informações do app",
             "Use as setas para mover e depois aperte OK", "Todos os apps já estão aqui", "Adicionar um app", "Substituir %s", "Plano de fundo", "Configurações da TV",
-            "Apps favoritos", "Entradas e jogos", "Todos os apps", "Buscar",
+            "Apps favoritos", "Entradas e jogos", "Todos os apps", "Buscar", "Notícias", "Ontem",
         });
         LANGS.put("ru", new String[] {
             "Настройки", "Добавить", "Сеть", "Нет сети", "Звук", "Изображение",

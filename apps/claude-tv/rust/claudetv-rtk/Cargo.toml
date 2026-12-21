@@ -4,6 +4,7 @@
 name = "claudetv-rtk"
 version = "0.1.0"
 edition = "2024"
+license-file = "../../../../LICENSE"
 
 [lib]
 name = "claudetv_rtk"

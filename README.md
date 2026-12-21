@@ -1,5 +1,7 @@
 # OnlyTCL - Extreme Optimization and App Suite for TCL Android TV
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 Public repository containing an application suite, debloating tools, empirical validation data, and reverse engineering research developed specifically for the TCL Smart TV (BeyondTV4 platform / Realtek RTD2851M SoC / Android TV 11).
 
 This project resolves hardware decoding bottlenecks, network jitter, and GPU saturation, delivering steady 1080p at 60 FPS streaming with zero dropped frames.
@@ -115,4 +117,4 @@ Included APKs:
 * [Realtek VSC Hardware Architecture](docs/HARDWARE_REALTEK.md): Analysis of Mali GPU composition limits versus direct hardware display planes.
 * [Xbox WebRTC Pipeline & Regional Routing](docs/XBOX_PIPELINE.md): In-depth review of SDP manipulation, CORS mitigation, and datacenter anchoring.
 * [Contributing Guidelines](CONTRIBUTING.md): Code standards, vertical slice organization, and PR guidelines.
-* [Open Source License](LICENSE): MIT License.
+* [License](LICENSE): MITNC-1.0 License.
